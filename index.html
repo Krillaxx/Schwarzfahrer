@@ -54,7 +54,7 @@ small{color:var(--muted)}footer{max-width:1180px;margin:0 auto;padding:0 18px 24
   <div class="maphelp"><span><i class="dot green"></i>Abholung</span><span><i class="dot red"></i>Ziel</span><span>Karte antippen: zuerst Abholung, danach Ziel</span></div>
   <div class="field"><label>ABHOLORT</label><div class="row"><input id="pickup" placeholder="Adresse suchen oder Karte antippen"><button class="secondary" id="searchPickup" style="flex:0 0 92px">Suchen</button></div></div>
   <div class="field"><label>ZIELORT</label><div class="row"><input id="dropoff" placeholder="Zieladresse eingeben"><button class="secondary" id="searchDrop" style="flex:0 0 92px">Suchen</button></div></div>
-  <div class="row"><button class="secondary" id="locate">◎ Mein Standort</button><button class="ghost" id="reset">Zurücksetzen</button></div>
+  <div class="row"><button class="secondary" id="locate">◎ Mein Standort</button><button class="ghost" id="reset">Beide Pins löschen</button></div>
   <div class="status" id="mapStatus">Karte wird geladen …</div>
 </section>
 <section class="right">
@@ -111,6 +111,7 @@ function updatePrice(){
  if(km>0){$('total').textContent=money(+prices.base+km*+prices.perKm);$('distance').textContent=km.toFixed(1).replace('.',',')+' km';$('duration').textContent=minutes+' min';$('request').disabled=false}
  else{$('total').textContent='— €';$('distance').textContent='Noch offen';$('duration').textContent='—';$('request').disabled=true}
 }
+let selectionVersion=0;
 let reverseQueue=Promise.resolve();
 function addressLabel(d,p){
  const a=d.address||{};
@@ -145,19 +146,22 @@ function setPoint(which,latlng,label){
  if(pickupPoint&&dropPoint)route();
 }
 async function route(){
+ const version=++selectionVersion;
  status('Route wird berechnet …');km=0;updatePrice();
  try{
  const u=`https://router.project-osrm.org/route/v1/driving/${pickupPoint.lon},${pickupPoint.lat};${dropPoint.lon},${dropPoint.lat}?overview=full&geometries=geojson`;
  const r=await fetch(u);if(!r.ok)throw Error('Route nicht verfügbar');const d=await r.json();if(!d.routes?.length)throw Error('Keine Route gefunden');
+ if(version!==selectionVersion)return;
  const v=d.routes[0];km=v.distance/1000;minutes=Math.max(1,Math.round(v.duration/60));
  if(routeLayer)map.removeLayer(routeLayer);routeLayer=L.geoJSON(v.geometry,{style:{color:'#a7f36b',weight:5,opacity:.9}}).addTo(map);
  map.fitBounds(routeLayer.getBounds(),{padding:[35,35]});status('Route berechnet. Preis ist eine unverbindliche Demo-Schätzung.');updatePrice();
- }catch(e){status('Routenberechnung fehlgeschlagen. Bitte andere Punkte wählen.');km=0;updatePrice()}
+ }catch(e){if(version!==selectionVersion)return;status('Routenberechnung fehlgeschlagen. Bitte andere Punkte wählen.');km=0;updatePrice()}
 }
 async function geocode(which){
+ const version=selectionVersion;
  const q=$(which==='pickup'?'pickup':'dropoff').value.trim();if(!q)return;
  status('Adresse wird gesucht …');
- try{const r=await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q='+encodeURIComponent(q));const d=await r.json();if(!d.length)throw Error('Adresse nicht gefunden');const ll=L.latLng(+d[0].lat,+d[0].lon);map.setView(ll,14);setPoint(which,ll,d[0].display_name);status('Adresse gefunden.')}
+ try{const r=await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q='+encodeURIComponent(q));const d=await r.json();if(!d.length)throw Error('Adresse nicht gefunden');if(version!==selectionVersion)return;const ll=L.latLng(+d[0].lat,+d[0].lon);map.setView(ll,14);setPoint(which,ll,d[0].display_name);status('Adresse gefunden.')}
  catch(e){status('Adresse konnte nicht gefunden werden. Bitte genauer eingeben.')}
 }
 function init(){
@@ -182,13 +186,14 @@ function init(){
  }
  $('tileSource').onchange=()=>useTileSource(Number($('tileSource').value));
  useTileSource(0);
- map.on('click',e=>{if(!pickupPoint)setPoint('pickup',e.latlng);else if(!dropPoint)setPoint('drop',e.latlng);else{setPoint('pickup',e.latlng);dropPoint=null;if(dropMarker){map.removeLayer(dropMarker);dropMarker=null}$('dropoff').value='';if(routeLayer){map.removeLayer(routeLayer);routeLayer=null}km=0;updatePrice()}});
+ map.on('click',e=>{if(!pickupPoint)setPoint('pickup',e.latlng);else if(!dropPoint)setPoint('drop',e.latlng);else resetPoints();});
  status('Karte bereit. Setze zwei Punkte oder suche Adressen.');
 }
 $('searchPickup').onclick=()=>geocode('pickup');$('searchDrop').onclick=()=>geocode('dropoff');
 $('pickup').addEventListener('keydown',e=>{if(e.key==='Enter')geocode('pickup')});$('dropoff').addEventListener('keydown',e=>{if(e.key==='Enter')geocode('dropoff')});
-$('locate').onclick=()=>{if(!navigator.geolocation){status('Standortfunktion nicht verfügbar.');return}status('Standort wird ermittelt …');navigator.geolocation.getCurrentPosition(pos=>{const ll=L.latLng(pos.coords.latitude,pos.coords.longitude);map.setView(ll,15);setPoint('pickup',ll);status('Standort übernommen.')},()=>status('Standortzugriff verweigert oder nicht verfügbar.'),{enableHighAccuracy:true,timeout:10000})};
-$('reset').onclick=()=>{pickupPoint=dropPoint=null;km=0;if(pickupMarker)map.removeLayer(pickupMarker);if(dropMarker)map.removeLayer(dropMarker);if(routeLayer)map.removeLayer(routeLayer);pickupMarker=dropMarker=routeLayer=null;$('pickup').value=$('dropoff').value='';status('Auswahl zurückgesetzt.');updatePrice()};
+$('locate').onclick=()=>{const version=selectionVersion;if(!navigator.geolocation){status('Standortfunktion nicht verfügbar.');return}status('Standort wird ermittelt …');navigator.geolocation.getCurrentPosition(pos=>{if(version!==selectionVersion)return;const ll=L.latLng(pos.coords.latitude,pos.coords.longitude);map.setView(ll,15);setPoint('pickup',ll);status('Standort übernommen.')},()=>status('Standortzugriff verweigert oder nicht verfügbar.'),{enableHighAccuracy:true,timeout:10000})};
+function resetPoints(){selectionVersion++;pickupPoint=dropPoint=null;km=0;minutes=0;if(pickupMarker)map.removeLayer(pickupMarker);if(dropMarker)map.removeLayer(dropMarker);if(routeLayer)map.removeLayer(routeLayer);pickupMarker=dropMarker=routeLayer=null;$('pickup').value=$('dropoff').value='';status('Auswahl zurückgesetzt.');updatePrice()}
+$('reset').onclick=resetPoints;
 function showTab(which){['passenger','driver','settings'].forEach(x=>$(x).classList.toggle('hidden',x!==which));['passengerTab','driverTab','settingsTab'].forEach((x,i)=>$(x).classList.toggle('active',['passenger','driver','settings'][i]===which));if(which==='driver')renderOrders()}
 $('passengerTab').onclick=()=>showTab('passenger');$('driverTab').onclick=()=>showTab('driver');$('settingsTab').onclick=()=>showTab('settings');
 $('savePrices').onclick=()=>{prices={base:Math.max(0,+$('base').value||0),perKm:Math.max(0,+$('perKm').value||0)};localStorage.setItem('sg_prices',JSON.stringify(prices));updatePrice();status('Preise gespeichert.')};
