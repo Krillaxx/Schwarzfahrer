@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101318">
+<title>Schwarzfahrer GO!</title>
+<link id="leaflet-css" rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" onerror="this.onerror=null;this.href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';">
+<style>
+:root{color-scheme:dark;--bg:#101318;--panel:#191f27;--panel2:#202833;--line:#303a47;--muted:#9ba8b7;--text:#f4f7fb;--accent:#a7f36b;--accent2:#d4ffad;--danger:#ff7777}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{height:66px;display:flex;align-items:center;justify-content:space-between;padding:0 18px;border-bottom:1px solid var(--line);background:#12171d;position:sticky;top:0;z-index:1000}
+.brand{font-weight:850;letter-spacing:-.7px;font-size:19px}.brand span{color:var(--accent)}
+.pill{font-size:11px;color:#d4ffad;background:#263522;border:1px solid #405b34;padding:5px 9px;border-radius:20px}
+main{max-width:1180px;margin:auto;padding:18px;display:grid;grid-template-columns:minmax(0,1.3fr) minmax(310px,.8fr);gap:18px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:17px;box-shadow:0 10px 30px #0002}
+h1{font-size:25px;margin:0 0 5px;letter-spacing:-.8px}h2{font-size:17px;margin:0 0 12px}.sub{color:var(--muted);font-size:13px;margin:0 0 15px}
+#map{height:470px;border-radius:13px;overflow:hidden;background:#202832}
+.maphelp{display:flex;gap:12px;flex-wrap:wrap;color:var(--muted);font-size:12px;margin-top:10px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}.green{background:#a7f36b}.red{background:#ff7777}
+.field{display:flex;flex-direction:column;gap:6px;margin:12px 0}.field label{font-size:12px;color:var(--muted);font-weight:650}
+input{width:100%;border:1px solid var(--line);background:#11171e;color:var(--text);padding:12px 13px;border-radius:11px;font:inherit;outline:none}
+input:focus{border-color:var(--accent)}
+button{border:0;border-radius:11px;padding:12px 15px;font:700 14px inherit;cursor:pointer;background:var(--accent);color:#15200f}
+button.secondary{background:var(--panel2);border:1px solid var(--line);color:var(--text)}
+button.ghost{background:transparent;color:var(--muted);border:1px solid var(--line)}
+button:disabled{opacity:.45;cursor:not-allowed}
+.row{display:flex;gap:8px}.row>*{flex:1;min-width:0}
+.pricebox{background:#121a15;border:1px solid #3b5630;border-radius:14px;padding:15px;margin:14px 0}
+.price{font-size:34px;font-weight:850;color:var(--accent);letter-spacing:-1px}
+.meta{display:flex;justify-content:space-between;color:var(--muted);font-size:13px;padding:4px 0}
+.meta strong{color:var(--text);font-weight:650}
+.notice{font-size:11px;color:var(--muted);line-height:1.45;margin-top:12px}
+.tabs{display:flex;gap:7px;margin:14px 0}.tab{flex:1;padding:10px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;color:var(--muted);font-weight:700}.tab.active{background:#283721;color:var(--accent);border-color:#526c42}
+.hidden{display:none!important}.status{font-size:12px;color:var(--muted);margin:10px 0;min-height:18px}
+.order{border:1px solid var(--line);border-radius:13px;padding:13px;margin:10px 0;background:#151b22}
+.orderhead{display:flex;justify-content:space-between;gap:8px;align-items:center;font-weight:750}.tag{font-size:10px;padding:4px 7px;border-radius:20px;background:#29313c;color:#cbd5e1}
+.actions{display:flex;gap:7px;margin-top:10px}.actions button{flex:1}
+small{color:var(--muted)}footer{max-width:1180px;margin:0 auto;padding:0 18px 24px;color:var(--muted);font-size:11px}
+.leaflet-container{font:inherit}.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:#202833;color:#fff}
+@media(max-width:800px){main{grid-template-columns:1fr;padding:12px}.mapcard{order:0}#map{height:340px}.right{order:1}header{height:58px}.brand{font-size:17px}}
+</style>
+<link rel="manifest" href="./manifest.json">
+<link rel="apple-touch-icon" href="./icon-192.png">
+</head>
+<body>
+<header><div class="brand">Schwarzfahrer <span>GO!</span></div><div class="pill">BETA · PROTOTYP</div></header>
+<main>
+<section class="card mapcard">
+  <h1>Deine Fahrt beginnt hier.</h1>
+  <p class="sub">Wähle Abholung und Ziel direkt auf der Karte oder suche eine Adresse.</p>
+  <div id="map"><div id="mapFallback" style="padding:18px;color:#cbd5e1;font-size:14px">Karte wird geladen …</div></div>
+  <div class="field"><label>KARTENANBIETER</label><select id="tileSource" style="width:100%;padding:12px;background:#151b23;color:#fff;border:1px solid #414b58;border-radius:10px"><option value="0">OpenStreetMap</option><option value="1">OpenStreetMap Deutschland</option><option value="2">OpenTopoMap</option></select><div id="tileStatus" class="status" aria-live="polite"></div></div>
+  <div class="maphelp"><span><i class="dot green"></i>Abholung</span><span><i class="dot red"></i>Ziel</span><span>Karte antippen: zuerst Abholung, danach Ziel</span></div>
+  <div class="field"><label>ABHOLORT</label><div class="row"><input id="pickup" placeholder="Adresse suchen oder Karte antippen"><button class="secondary" id="searchPickup" style="flex:0 0 92px">Suchen</button></div></div>
+  <div class="field"><label>ZIELORT</label><div class="row"><input id="dropoff" placeholder="Zieladresse eingeben"><button class="secondary" id="searchDrop" style="flex:0 0 92px">Suchen</button></div></div>
+  <div class="row"><button class="secondary" id="locate">◎ Mein Standort</button><button class="ghost" id="reset">Zurücksetzen</button></div>
+  <div class="status" id="mapStatus">Karte wird geladen …</div>
+</section>
+<section class="right">
+  <div class="card">
+    <div class="tabs"><button class="tab active" id="passengerTab">Fahrgast</button><button class="tab" id="driverTab">Fahrerbereich</button><button class="tab" id="settingsTab">Preise</button></div>
+    <div id="passenger">
+      <h2>Fahrpreis</h2><p class="sub">Der Preis wird anhand der berechneten Straßenroute geschätzt.</p>
+      <div class="pricebox"><small>GESCHÄTZTER GESAMTPREIS</small><div class="price" id="total">— €</div><div class="meta"><span>Strecke</span><strong id="distance">Noch offen</strong></div><div class="meta"><span>Fahrzeit (ca.)</span><strong id="duration">—</strong></div><div class="meta"><span>Grundpauschale</span><strong id="baseLine">3,00 €</strong></div><div class="meta"><span>Kilometerpreis</span><strong id="kmLine">1,00 €/km</strong></div></div>
+      <div class="field"><label>DEIN NAME</label><input id="customer" placeholder="Vorname"></div>
+      <div class="field"><label>HINWEIS (OPTIONAL)</label><input id="note" placeholder="z. B. Eingang auf der Rückseite"></div>
+      <button id="request" style="width:100%" disabled>Fahrt unverbindlich anfragen</button>
+      <p class="notice">Demo: Die Anfrage wird nur lokal auf diesem Gerät gespeichert. Es wird keine echte Fahrt vermittelt und keine Zahlung ausgelöst.</p>
+    </div>
+    <div id="driver" class="hidden">
+      <h2>Deine Anfragen</h2><p class="sub">Aufträge, die auf diesem Gerät als Demo angefragt wurden.</p><div id="orders"><small>Noch keine Anfragen.</small></div>
+    </div>
+    <div id="settings" class="hidden">
+      <h2>Preis-Einstellungen</h2><p class="sub">Ändere die Werte für die Preisvorschau. Änderungen werden lokal gespeichert.</p>
+      <div class="field"><label>GRUNDPAUSCHALE (€)</label><input type="number" id="base" min="0" step=".50" value="3.00"></div>
+      <div class="field"><label>PREIS PRO KILOMETER (€)</label><input type="number" id="perKm" min="0" step=".10" value="1.00"></div>
+      <button id="savePrices" style="width:100%">Preise speichern</button>
+      <p class="notice">Die Preiswerte sind reine Testwerte. Vor einem realen Fahrdienst müssen Tarif, Zulässigkeit und erforderliche Genehmigungen geklärt werden.</p>
+    </div>
+  </div>
+</section>
+</main>
+<footer>Schwarzfahrer GO! · Früher Prototyp · Karten- und Routendaten: OpenStreetMap / OSRM-Demo. Nicht für echte Buchungen oder Zahlungen verwenden.</footer>
+<script>
+function loadLeaflet(){
+ return new Promise((resolve,reject)=>{
+  const urls=[
+   'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js',
+   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'
+  ];
+  let i=0;
+  function attempt(){
+   if(i>=urls.length){reject(new Error('Kartenbibliothek konnte nicht geladen werden'));return;}
+   const s=document.createElement('script');s.src=urls[i++];
+   s.onload=()=>resolve();s.onerror=attempt;document.head.appendChild(s);
+  }
+  attempt();
+ });
+}
+</script>
+<script>
+const $=id=>document.getElementById(id);
+let map, pickupMarker=null, dropMarker=null, routeLayer=null, pickupPoint=null, dropPoint=null, km=0, minutes=0;
+let prices=JSON.parse(localStorage.getItem('sg_prices')||'{"base":3,"perKm":1}');
+$('base').value=prices.base;$('perKm').value=prices.perKm;
+function money(n){return n.toLocaleString('de-DE',{style:'currency',currency:'EUR'})}
+function status(t){$('mapStatus').textContent=t}
+function updatePrice(){
+ $('baseLine').textContent=money(+prices.base);$('kmLine').textContent=money(+prices.perKm)+'/km';
+ if(km>0){$('total').textContent=money(+prices.base+km*+prices.perKm);$('distance').textContent=km.toFixed(1).replace('.',',')+' km';$('duration').textContent=minutes+' min';$('request').disabled=false}
+ else{$('total').textContent='— €';$('distance').textContent='Noch offen';$('duration').textContent='—';$('request').disabled=true}
+}
+let reverseQueue=Promise.resolve();
+function addressLabel(d,p){
+ const a=d.address||{};
+ const town=a.city||a.town||a.village||a.municipality||a.hamlet||a.county;
+ const road=a.road||a.pedestrian||a.residential||a.living_street;
+ const place=[a.postcode,town].filter(Boolean).join(' ');
+ if(road){
+ const far=d.lat && d.lon && map.distance([p.lat,p.lon],[+d.lat,+d.lon])>150;
+ if(!far)return [road+(a.house_number?' '+a.house_number:''),place].filter(Boolean).join(', ');
+ }
+ return town?'In der Nähe von '+town:(d.name?'In der Nähe von '+d.name:null);
+}
+function reverseAddress(which,p){
+ const field=$(which==='pickup'?'pickup':'dropoff');
+ const current=()=> (which==='pickup'?pickupPoint:dropPoint)===p;
+ const original=field.value;
+ reverseQueue=reverseQueue.catch(()=>{}).then(async()=>{
+ if(!current())return;
+ try{
+ const r=await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&zoom=18&lat='+p.lat+'&lon='+p.lon+'&accept-language=de');
+ if(!r.ok)throw Error('Adresse nicht verfügbar');
+ const d=await r.json();const label=addressLabel(d,p);
+ if(current()&&field.value===original&&label)field.value=label;
+ }catch(e){}finally{await new Promise(resolve=>setTimeout(resolve,1100));}
+ });
+}
+function setPoint(which,latlng,label){
+ const p={lat:latlng.lat,lon:latlng.lng};
+ if(which==='pickup'){pickupPoint=p;$('pickup').value=label||`${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}`;if(pickupMarker)map.removeLayer(pickupMarker);pickupMarker=L.marker(latlng).addTo(map).bindPopup('Abholung')}
+ else{dropPoint=p;$('dropoff').value=label||`${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}`;if(dropMarker)map.removeLayer(dropMarker);dropMarker=L.marker(latlng).addTo(map).bindPopup('Ziel')}
+ if(!label)reverseAddress(which,p);
+ if(pickupPoint&&dropPoint)route();
+}
+async function route(){
+ status('Route wird berechnet …');km=0;updatePrice();
+ try{
+ const u=`https://router.project-osrm.org/route/v1/driving/${pickupPoint.lon},${pickupPoint.lat};${dropPoint.lon},${dropPoint.lat}?overview=full&geometries=geojson`;
+ const r=await fetch(u);if(!r.ok)throw Error('Route nicht verfügbar');const d=await r.json();if(!d.routes?.length)throw Error('Keine Route gefunden');
+ const v=d.routes[0];km=v.distance/1000;minutes=Math.max(1,Math.round(v.duration/60));
+ if(routeLayer)map.removeLayer(routeLayer);routeLayer=L.geoJSON(v.geometry,{style:{color:'#a7f36b',weight:5,opacity:.9}}).addTo(map);
+ map.fitBounds(routeLayer.getBounds(),{padding:[35,35]});status('Route berechnet. Preis ist eine unverbindliche Demo-Schätzung.');updatePrice();
+ }catch(e){status('Routenberechnung fehlgeschlagen. Bitte andere Punkte wählen.');km=0;updatePrice()}
+}
+async function geocode(which){
+ const q=$(which==='pickup'?'pickup':'dropoff').value.trim();if(!q)return;
+ status('Adresse wird gesucht …');
+ try{const r=await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q='+encodeURIComponent(q));const d=await r.json();if(!d.length)throw Error('Adresse nicht gefunden');const ll=L.latLng(+d[0].lat,+d[0].lon);map.setView(ll,14);setPoint(which,ll,d[0].display_name);status('Adresse gefunden.')}
+ catch(e){status('Adresse konnte nicht gefunden werden. Bitte genauer eingeben.')}
+}
+function init(){
+ const fallback=$('mapFallback');if(fallback)fallback.remove();
+ map=L.map('map').setView([50.0,9.1],7);
+ const tileSources=[
+ ['OpenStreetMap','https://tile.openstreetmap.org/{z}/{x}/{y}.png','© OpenStreetMap contributors'],
+ ['OpenStreetMap Deutschland','https://tile.openstreetmap.de/{z}/{x}/{y}.png','© OpenStreetMap contributors'],
+ ['OpenTopoMap','https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png','© OpenStreetMap contributors, SRTM | © OpenTopoMap (CC-BY-SA)']
+ ];
+ let tiles;
+ function useTileSource(index){
+  if(tiles)map.removeLayer(tiles);
+  const source=tileSources[index];
+  let loaded=0, failed=0;
+  const layer=L.tileLayer(source[1],{maxZoom:19,maxNativeZoom:index===2?17:19,attribution:source[2]});
+  tiles=layer;
+  layer.on('tileload',()=>{if(tiles===layer){loaded++;$('tileStatus').textContent=loaded+' Kartenbilder geladen · '+failed+' Fehler';}});
+  layer.on('tileerror',()=>{if(tiles===layer){failed++;$('tileStatus').textContent=loaded+' Kartenbilder geladen · '+failed+' Fehler';}});
+  $('tileStatus').textContent='Kartenbilder werden geladen …';
+  layer.addTo(map);
+ }
+ $('tileSource').onchange=()=>useTileSource(Number($('tileSource').value));
+ useTileSource(0);
+ map.on('click',e=>{if(!pickupPoint)setPoint('pickup',e.latlng);else if(!dropPoint)setPoint('drop',e.latlng);else{setPoint('pickup',e.latlng);dropPoint=null;if(dropMarker){map.removeLayer(dropMarker);dropMarker=null}$('dropoff').value='';if(routeLayer){map.removeLayer(routeLayer);routeLayer=null}km=0;updatePrice()}});
+ status('Karte bereit. Setze zwei Punkte oder suche Adressen.');
+}
+$('searchPickup').onclick=()=>geocode('pickup');$('searchDrop').onclick=()=>geocode('dropoff');
+$('pickup').addEventListener('keydown',e=>{if(e.key==='Enter')geocode('pickup')});$('dropoff').addEventListener('keydown',e=>{if(e.key==='Enter')geocode('dropoff')});
+$('locate').onclick=()=>{if(!navigator.geolocation){status('Standortfunktion nicht verfügbar.');return}status('Standort wird ermittelt …');navigator.geolocation.getCurrentPosition(pos=>{const ll=L.latLng(pos.coords.latitude,pos.coords.longitude);map.setView(ll,15);setPoint('pickup',ll);status('Standort übernommen.')},()=>status('Standortzugriff verweigert oder nicht verfügbar.'),{enableHighAccuracy:true,timeout:10000})};
+$('reset').onclick=()=>{pickupPoint=dropPoint=null;km=0;if(pickupMarker)map.removeLayer(pickupMarker);if(dropMarker)map.removeLayer(dropMarker);if(routeLayer)map.removeLayer(routeLayer);pickupMarker=dropMarker=routeLayer=null;$('pickup').value=$('dropoff').value='';status('Auswahl zurückgesetzt.');updatePrice()};
+function showTab(which){['passenger','driver','settings'].forEach(x=>$(x).classList.toggle('hidden',x!==which));['passengerTab','driverTab','settingsTab'].forEach((x,i)=>$(x).classList.toggle('active',['passenger','driver','settings'][i]===which));if(which==='driver')renderOrders()}
+$('passengerTab').onclick=()=>showTab('passenger');$('driverTab').onclick=()=>showTab('driver');$('settingsTab').onclick=()=>showTab('settings');
+$('savePrices').onclick=()=>{prices={base:Math.max(0,+$('base').value||0),perKm:Math.max(0,+$('perKm').value||0)};localStorage.setItem('sg_prices',JSON.stringify(prices));updatePrice();status('Preise gespeichert.')};
+$('request').onclick=()=>{if(!pickupPoint||!dropPoint||!km)return;const orders=JSON.parse(localStorage.getItem('sg_orders')||'[]');orders.unshift({id:Date.now(),name:$('customer').value.trim()||'Gast',pickup:$('pickup').value,dropoff:$('dropoff').value,pickupPoint:{...pickupPoint},dropPoint:{...dropPoint},km,minutes,price:+prices.base+km*+prices.perKm,note:$('note').value,status:'Neu'});localStorage.setItem('sg_orders',JSON.stringify(orders));alert('Demo-Anfrage gespeichert. Wechsel in den Fahrerbereich, um sie zu sehen.');$('customer').value='';$('note').value='';};
+function renderOrders(){const a=JSON.parse(localStorage.getItem('sg_orders')||'[]');$('orders').innerHTML='';if(!a.length){$('orders').innerHTML='<small>Noch keine Anfragen.</small>';return}a.forEach(o=>{const d=document.createElement('div');d.className='order';d.innerHTML=`<div class="orderhead"><span>${escapeHtml(o.name)}</span><span class="tag">${escapeHtml(o.status)}</span></div><p><small>Abholung</small><br>${escapeHtml(o.pickup)}</p><p><small>Ziel</small><br>${escapeHtml(o.dropoff)}</p><div class="meta"><span>${o.km.toFixed(1)} km · ca. ${o.minutes} min</span><strong>${money(o.price)}</strong></div>${o.note?'<small>Hinweis: '+escapeHtml(o.note)+'</small>':''}<div class="actions"><button class="secondary" data-id="${o.id}" data-state="Angenommen">Annehmen</button><button class="ghost" data-id="${o.id}" data-state="Abgelehnt">Ablehnen</button></div>`;$('orders').appendChild(d)});$('orders').querySelectorAll('button').forEach(b=>b.onclick=()=>{const a=JSON.parse(localStorage.getItem('sg_orders')||'[]');const o=a.find(x=>x.id==b.dataset.id);if(o){o.status=b.dataset.state;localStorage.setItem('sg_orders',JSON.stringify(a));renderOrders()}})}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+updatePrice();
+loadLeaflet().then(init).catch(()=>{
+ $('map').innerHTML='<div style="padding:18px;color:#ffaaaa;font-size:14px">Die Kartenbibliothek konnte nicht geladen werden.<br><br>Bitte öffne die Datei in Chrome und prüfe deine Internetverbindung. Falls du einen Werbe-/DNS-Blocker nutzt, teste es kurz ohne diesen.</div>';
+ status('Karte konnte nicht gestartet werden.');
+});
+</script>
+<script>if("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("./sw.js").catch(console.warn);</script></body></html>
